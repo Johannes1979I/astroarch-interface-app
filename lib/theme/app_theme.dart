@@ -306,11 +306,21 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: bg,
-        indicatorColor: accent.withValues(alpha: 0.18),
-        labelTextStyle: WidgetStatePropertyAll(
-          TextStyle(fontSize: 11, color: muted, fontWeight: FontWeight.w500),
-        ),
-        iconTheme: WidgetStatePropertyAll(IconThemeData(color: muted, size: 22)),
+        indicatorColor: accent.withValues(alpha: 0.20),
+        // v0.12 restyle: la voce ATTIVA prende l'accento (icona + etichetta),
+        // le altre restano neutre → indicatore di stato chiaro.
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final sel = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 11,
+            color: sel ? accent : muted,
+            fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final sel = states.contains(WidgetState.selected);
+          return IconThemeData(color: sel ? accent : muted, size: 23);
+        }),
         height: 64,
       ),
       drawerTheme: DrawerThemeData(backgroundColor: panel),
