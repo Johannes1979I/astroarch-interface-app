@@ -25,45 +25,61 @@ class StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // v0.12 restyle: barra "LED" a sinistra (colore = stato) stile appliance
+    // (ASIAIR). API invariata → tutte le call-site restano uguali.
+    final led = badgeColor ?? T.accent(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: T.panel(context),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: T.line(context)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
           children: [
-            Row(
-              children: [
-                if (leading != null) ...[
-                  Icon(leading, size: 13, color: T.muted(context)),
-                  const SizedBox(width: 5),
-                ],
-                Expanded(
-                  child: Text(
-                    header.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      letterSpacing: 1.3,
-                      color: T.muted(context),
-                    ),
-                  ),
-                ),
-                if (badgeText != null) StatusBadge(text: badgeText!, color: badgeColor ?? T.ok(context)),
-              ],
+            // La card dimensiona lo Stack; la barra si allunga a tutta l'altezza.
+            Positioned(
+              left: 0, top: 0, bottom: 0,
+              child: Container(width: 3, color: led.withValues(alpha: 0.9)),
             ),
-            const SizedBox(height: 6),
-            Text(value, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-            if (subtitle != null) ...[
-              const SizedBox(height: 3),
-              Text(subtitle!, style: TextStyle(fontSize: 11, color: T.muted(context))),
-            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 10, 12, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      if (leading != null) ...[
+                        Icon(leading, size: 13, color: T.muted(context)),
+                        const SizedBox(width: 5),
+                      ],
+                      Expanded(
+                        child: Text(
+                          header.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            letterSpacing: 1.3,
+                            color: T.muted(context),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (badgeText != null) StatusBadge(text: badgeText!, color: badgeColor ?? T.ok(context)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, letterSpacing: .2)),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 3),
+                    Text(subtitle!, style: TextStyle(fontSize: 11, color: T.muted(context))),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -78,13 +94,23 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 4),
-        Text(text, style: TextStyle(fontSize: 10, color: color)),
-      ],
+    // v0.12 restyle: badge "a pillola" con fondo tinto (semantico), non piu'
+    // solo pallino+testo.
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.32)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 5, height: 5, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+          const SizedBox(width: 4),
+          Text(text, style: TextStyle(fontSize: 9.5, color: color, fontWeight: FontWeight.w600, letterSpacing: .2)),
+        ],
+      ),
     );
   }
 }
@@ -100,6 +126,15 @@ class SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
       child: Row(
         children: [
+          // v0.12 restyle: tick accento prima dell'etichetta (eyebrow).
+          Container(
+            width: 14, height: 2,
+            margin: const EdgeInsets.only(right: 8),
+            decoration: BoxDecoration(
+              color: T.accent(context),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
           Expanded(
             child: Text(
               text.toUpperCase(),
@@ -107,7 +142,7 @@ class SectionLabel extends StatelessWidget {
                 fontSize: 10,
                 color: T.muted(context),
                 letterSpacing: 1.4,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

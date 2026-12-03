@@ -1,7 +1,7 @@
 name: astroarch_interface
 description: "Astroarch Interface - Remote observatory control. Zarletti-Osservatorio Jupiter."
 publish_to: 'none'
-version: 0.11.0+92
+version: 0.12.0+93
 
 environment:
   sdk: ^3.5.0
