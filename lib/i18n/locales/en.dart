@@ -1141,4 +1141,20 @@ const Map<String, String> enStrings = {
         'Paired',
     'DISSOCIA':
         'UNPAIR',
-  };
+      // ==== METEO DI ZONA (0.13.0) ====
+    'Meteo di zona (stima da internet)': 'Local weather (internet estimate)',
+    'Meteo non disponibile: ': 'Weather unavailable: ',
+    'Rischio condensa': 'Dew risk',
+    'condensa': 'dew',
+    'attenzione': 'caution',
+    'nessun rischio': 'no risk',
+    'dati non aggiornati': 'stale data',
+    'Punto di rugiada': 'Dew point',
+    'Nuvole': 'Clouds',
+    'Raffiche': 'Gusts',
+    'Pressione': 'Pressure',
+    'Messa in sicurezza automatica attiva: sotto': 'Automatic safe mode on: below',
+    'di margine ferma le pose, parcheggia e chiude il tetto.': 'of margin it stops imaging, parks and closes the roof.',
+    'Messa in sicurezza automatica spenta: solo avviso.': 'Automatic safe mode off: warning only.',
+    'Prossime ore': 'Next hours',
+};

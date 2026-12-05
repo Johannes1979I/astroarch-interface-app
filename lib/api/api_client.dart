@@ -674,6 +674,9 @@ class ApiClient {
 
   // Observatory
   Future<Map<String, dynamic>> observatoryStatus() => get('/api/observatory/status');
+  // Bridge >= 0.10.0: meteo di zona (Open-Meteo) e rischio condensa.
+  Future<Map<String, dynamic>> weatherOnline({bool refresh = false}) =>
+      get('/api/observatory/weather_online', refresh ? {'refresh': 'true'} : null);
   Future<void> domeShutter(String device, bool open) =>
       post('/api/observatory/dome/shutter', {'device': device, 'open': open});
   Future<void> dustCap(String device, bool park) =>

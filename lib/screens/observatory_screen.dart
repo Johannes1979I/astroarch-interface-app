@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/responsive.dart';
+import 'observatory_weather_card.dart';
 
 class ObservatoryScreen extends StatefulWidget {
   const ObservatoryScreen({super.key});
@@ -15,6 +16,7 @@ class ObservatoryScreen extends StatefulWidget {
 
 class _ObservatoryScreenState extends State<ObservatoryScreen> {
   Map<String, dynamic>? _data;
+  Map<String, dynamic>? _weather;
   bool _loading = false;
 
   @override
@@ -26,6 +28,11 @@ class _ObservatoryScreenState extends State<ObservatoryScreen> {
     setState(() => _loading = true);
     try {
       _data = await s.api!.observatoryStatus();
+      try {
+        _weather = await s.api!.weatherOnline();
+      } catch (_) {
+        _weather = null; // bridge precedente alla 0.10.0
+      }
     } on ApiException catch (e) {
       if (mounted) showSnack(context, '${'Errore: '.tr(context)}${e.body}', error: true);
     } finally {
@@ -65,6 +72,7 @@ class _ObservatoryScreenState extends State<ObservatoryScreen> {
               child: AdaptiveListView(
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 80),
                 children: [
+                  WeatherOnlineCard(data: _weather),
                   if (!hasAnyConnected) _emptyHint(s, candidates),
                   _section('Weather'.tr(context), (_data?['weather'] as List? ?? []).cast<Map>()),
                   _domeSection(s),

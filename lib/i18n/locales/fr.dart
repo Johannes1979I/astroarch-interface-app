@@ -1141,4 +1141,20 @@ const Map<String, String> frStrings = {
       'Associée',
   'DISSOCIA':
       'DISSOCIER',
+    // ==== METEO DI ZONA (0.13.0) ====
+    'Meteo di zona (stima da internet)': 'Météo locale (estimation internet)',
+    'Meteo non disponibile: ': 'Météo indisponible : ',
+    'Rischio condensa': 'Risque de rosée',
+    'condensa': 'rosée',
+    'attenzione': 'attention',
+    'nessun rischio': 'aucun risque',
+    'dati non aggiornati': 'données anciennes',
+    'Punto di rugiada': 'Point de rosée',
+    'Nuvole': 'Nuages',
+    'Raffiche': 'Rafales',
+    'Pressione': 'Pression',
+    'Messa in sicurezza automatica attiva: sotto': 'Mise en sécurité automatique active : sous',
+    'di margine ferma le pose, parcheggia e chiude il tetto.': 'de marge, elle arrête les poses, parque et ferme le toit.',
+    'Messa in sicurezza automatica spenta: solo avviso.': 'Mise en sécurité automatique désactivée : alerte seulement.',
+    'Prossime ore': 'Prochaines heures',
 };
