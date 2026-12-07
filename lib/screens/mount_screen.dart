@@ -81,8 +81,11 @@ class _MountScreenState extends State<MountScreen> {
     final s = context.read<AppState>();
     final r = _searchResult;
     if (r == null) return;
-    final ra = (r['ra_hours'] as num).toDouble();
-    final dec = (r['dec_deg'] as num).toDouble();
+    // La montatura (EQUATORIAL_EOD_COORD) vuole JNow: dal bridge 0.11.2
+    // SIMBAD restituisce anche ra_hours_jnow/dec_deg_jnow. Con bridge più
+    // vecchi si ripiega su J2000 (errore di precessione ~0,36° nel 2026).
+    final ra = ((r['ra_hours_jnow'] ?? r['ra_hours']) as num).toDouble();
+    final dec = ((r['dec_deg_jnow'] ?? r['dec_deg']) as num).toDouble();
     await _safeCall(
       () => s.api!.mountGoto(ra, dec, action: action),
       action == 'sync' ? '${'Sync su '.tr(context)}${r['name']}' : '${'GoTo '.tr(context)}${r['name']}',
