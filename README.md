@@ -36,6 +36,11 @@ You need **both** to use the system:
 
 ### 🆕 In the latest releases
 
+- **PHD2 guide screen rebuilt, fully automatic guiding (v0.15.2, bridge ≥ 0.14.1)** —
+  one START button: connects the equipment, picks the star, calibrates if needed and guides;
+  live calibration/settling progress and the real reason when it fails. Errors in arcseconds,
+  chart that survives reopening the app, guide exposure, loop and pause. In a guided session
+  PHD2 is opened, calibrated and started without touching it. Finished or failed sessions can be deleted.
 - **Close and reopen the app: the live stack is still there (v0.15.1, bridge ≥ 0.14.0)** —
   the Dashboard shows a "Guided session" card whenever the bridge has a
   session running or a live stack updated in the last 45 minutes, even if it

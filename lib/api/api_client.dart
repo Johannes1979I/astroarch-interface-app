@@ -461,6 +461,10 @@ class ApiClient {
   Future<Map<String, dynamic>> observationLast() => get('/api/observation/last');
   Future<void> observationAbort(String runId) =>
       post('/api/observation/$runId/abort');
+  /// Toglie la sessione dalle schede «riprendi» (bridge >= 0.14.1); se è
+  /// ancora in corso il bridge la annulla.
+  Future<void> observationDismiss(String runId) =>
+      post('/api/observation/$runId/dismiss');
 
   // Focuser
   Future<Map<String, dynamic>> focuserStatus({String? device}) =>
@@ -600,10 +604,14 @@ class ApiClient {
           {'date': date, 'lat': '$lat', 'lon': '$lon', 'kind': kind},
           const Duration(seconds: 40));
 
+  Future<Map<String, dynamic>> guideHistory() => get('/api/guide/history');
+  Future<Map<String, dynamic>> guideSettings() => get('/api/guide/settings');
+  Future<void> guideSetExposure(int ms) => post('/api/guide/exposure', {'ms': ms});
   Future<void> guideStart({Map<String, dynamic>? p}) => post('/api/guide/start', p);
   Future<void> guideStop() => post('/api/guide/stop');
+  /// Senza [amount] e tolleranze il bridge usa i valori impostati in Ekos.
   Future<Map<String, dynamic>> guideDither({
-    double amount = 3.0,
+    double? amount,
     bool raOnly = false,
     double? settleTime,
     double? settlePixels,
@@ -611,7 +619,7 @@ class ApiClient {
     bool wait = true,
   }) {
     final body = <String, dynamic>{
-      'amount': amount,
+      if (amount != null) 'amount': amount,
       'ra_only': raOnly,
       'wait': wait,
     };

@@ -9,6 +9,7 @@ import '../services/notifications.dart';
 import '../theme/app_theme.dart';
 import 'bridge_connection.dart';
 import 'capture_job.dart';
+import 'guide_state.dart';
 
 /// Stato globale dell'app.
 /// - Configurazione di connessione (host/porta/token) persistente
@@ -120,6 +121,18 @@ class AppState extends ChangeNotifier {
       if (frequency != null) ditherFrequency = frequency;
       if (raOnly != null) ditherRaOnly = raOnly;
     }
+    savePrefs();
+    notifyListeners();
+  }
+
+  /// Riporta al valore di Ekos solo i campi indicati (setDitherConfig ignora
+  /// i null, quindi non può farlo).
+  void resetDither({bool amount = false, bool settle = false, bool pixels = false,
+      bool frequency = false}) {
+    if (amount) ditherAmountPx = null;
+    if (settle) ditherSettleSec = null;
+    if (pixels) ditherSettlePixels = null;
+    if (frequency) ditherFrequency = null;
     savePrefs();
     notifyListeners();
   }
@@ -246,6 +259,24 @@ class AppState extends ChangeNotifier {
   // PHD2 history for charts (last N entries)
   final List<Map<String, dynamic>> phd2History = [];
   static const int _phd2HistoryMax = 120;
+  // Passi di guida per il grafico della schermata Guida
+  final List<GuideStep> guideSteps = [];
+  static const int _guideStepsMax = 300;
+
+  /// Riempie il grafico con lo storico del bridge (>= 0.14.1): riaprendo
+  /// l'app non riparte da vuoto.
+  Future<void> loadGuideHistory() async {
+    final a = api;
+    if (a == null) return;
+    try {
+      final r = await a.guideHistory();
+      final steps = [for (final j in (r['steps'] as List? ?? const []))
+        GuideStep.fromJson((j as Map).cast<String, dynamic>())];
+      if (api != a || steps.length < guideSteps.length) return;
+      guideSteps..clear()..addAll(steps);
+      notifyListeners();
+    } catch (_) {/* bridge vecchio: si riempie con i dati live */}
+  }
 
   // Diagnostica: counter eventi WS ricevuti + ultimo tipo
   int wsEventsReceived = 0;
@@ -449,6 +480,7 @@ class AppState extends ChangeNotifier {
     phd2Conn = 'disconnected';
     phd2Live = {};
     phd2History.clear();
+    guideSteps.clear();
     lastFrameMeta = {};
     lastFrameJpeg = null;
     messages.clear();
@@ -1005,10 +1037,18 @@ class AppState extends ChangeNotifier {
         break;
       case 'phd2_live':
         phd2Live = (j['phd2'] as Map).cast<String, dynamic>();
-        // Salva snapshot per grafico
-        phd2History.add({'ts': DateTime.now().millisecondsSinceEpoch, ...phd2Live});
-        if (phd2History.length > _phd2HistoryMax) {
-          phd2History.removeRange(0, phd2History.length - _phd2HistoryMax);
+        // Un punto per frame di guida: phd2_live arriva anche per ogni altro
+        // evento, e prima lo stesso punto finiva nel grafico più volte.
+        final step = GuideStep.fromLive(phd2Live);
+        if (step != null && !step.sameAs(guideSteps.lastOrNull)) {
+          guideSteps.add(step);
+          if (guideSteps.length > _guideStepsMax) {
+            guideSteps.removeRange(0, guideSteps.length - _guideStepsMax);
+          }
+          phd2History.add({'ts': DateTime.now().millisecondsSinceEpoch, ...phd2Live});
+          if (phd2History.length > _phd2HistoryMax) {
+            phd2History.removeRange(0, phd2History.length - _phd2HistoryMax);
+          }
         }
         notifyListeners();
         break;
