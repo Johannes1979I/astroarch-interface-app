@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../i18n/strings.dart';
 import '../state/guided_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/fov_preview.dart';
 import '../widgets/responsive.dart';
+import '../widgets/shot_block_card.dart';
 import 'guided_run_screen.dart';
 import 'guided_session_screen.dart' show AltitudeChart;
 
-/// Sessione guidata, passo 2 di 3: parametri di scatto. Partono da quelli
+/// Sessione guidata, passo 2 di 3: parametri di scatto, anche in più
+/// blocchi in coda (es. 10 pose L-Pro + 30 L-Ultimate). Partono da quelli
 /// consigliati dal bridge (filtro, posa, numero di pose, gain/offset attuali,
 /// temperatura se la camera è raffreddata) e l'utente li cambia a piacere:
 /// la camera riceve solo quello che si vede qui, dopo la conferma.
@@ -22,16 +24,26 @@ class GuidedParamsScreen extends StatefulWidget {
 }
 
 class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
-  late final ShotParams _p = ShotParams.fromSuggested(widget.obj.suggested);
-  late final _exp = TextEditingController(text: _num(_p.exposureS));
-  late final _count = TextEditingController(text: '${_p.count}');
-  late final _gain = TextEditingController(text: _num(_p.gain));
-  late final _offset = TextEditingController(text: _num(_p.offset));
-  late final _temp = TextEditingController(text: _num(_p.temperatureC ?? -10));
-  late bool _cool = _p.temperatureC != null;
+  static const maxBlocks = 10;
+  late final List<ShotParams> _blocks = [ShotParams.fromSuggested(widget.obj.suggested)];
+  late final List<int> _ids = [0]; // chiavi stabili delle schede
+  int _nextId = 1;
   bool _solve = true, _autofocus = false, _guideCal = false, _guide = true;
   late StartMode _mode = widget.obj.upNow ? StartMode.now : StartMode.onRise;
   DateTime? _at;
+
+  void _addBlock() {
+    if (_blocks.length >= maxBlocks) return;
+    setState(() {
+      _blocks.add(_blocks.last.copy(filter: nextFilter(widget.plan.filters, _blocks)));
+      _ids.add(_nextId++);
+    });
+  }
+
+  void _removeBlock(int i) => setState(() {
+        _blocks.removeAt(i);
+        _ids.removeAt(i);
+      });
 
   DateTime get _startTime => startTime(widget.obj, _mode, DateTime.now(), at: _at);
 
@@ -52,39 +64,30 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
 
   static String _num(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
 
-  @override
-  void dispose() {
-    for (final c in [_exp, _count, _gain, _offset, _temp]) {
-      c.dispose();
+  /// Primo errore dei blocchi (con avviso), null se è tutto valido.
+  bool _valid() {
+    for (var i = 0; i < _blocks.length; i++) {
+      final e = _blocks[i].error;
+      if (e != null) {
+        showSnack(context, '${'Blocco'.tr(context)} ${i + 1}: ${e.tr(context)}', error: true);
+        return false;
+      }
     }
-    super.dispose();
+    return true;
   }
 
-  /// Legge i campi; null se un valore non è valido (con avviso).
-  ShotParams? _read() {
-    double? d(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.'));
-    final exp = d(_exp), count = int.tryParse(_count.text.trim()), gain = d(_gain), off = d(_offset);
-    final temp = d(_temp);
-    String? err;
-    if (exp == null || exp <= 0 || exp > 1800) err = 'Posa tra 1 e 1800 secondi'.tr(context);
-    if (count == null || count < 1 || count > 999) err ??= 'Numero di pose tra 1 e 999'.tr(context);
-    if (gain == null || gain < 0) err ??= 'Gain non valido'.tr(context);
-    if (off == null || off < 0) err ??= 'Offset non valido'.tr(context);
-    if (_cool && (temp == null || temp < -40 || temp > 30)) err ??= 'Temperatura tra -40 e 30 °C'.tr(context);
-    if (err != null) {
-      showSnack(context, err, error: true);
-      return null;
-    }
-    return ShotParams(exposureS: exp!, count: count!, filter: _p.filter, gain: gain!, offset: off!,
-        temperatureC: _cool ? temp : null);
-  }
+  String _blockLine(ShotParams p) =>
+      '${p.count} × ${_num(p.exposureS)} s${p.filter != null ? ' · ${p.filter}' : ''} · '
+      'gain ${_num(p.gain)} · offset ${_num(p.offset)}'
+      '${p.temperatureC != null ? ' · ${_num(p.temperatureC!)} °C' : ''}';
 
   Future<void> _start() async {
-    final p = _read();
-    if (p == null) return;
+    if (!_valid()) return;
     final o = widget.obj;
+    final blocks = List<ShotParams>.of(_blocks);
+    final est = totalEstimated(blocks);
     final start = _startTime;
-    final margin = o.marginMinutes(p, start);
+    final margin = o.marginFor(est, start);
     final differita = start.difference(DateTime.now()).inMinutes >= 1;
     final ok = await showDialog<bool>(
       context: context,
@@ -99,10 +102,10 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
               '${_guideCal ? ', ${'calibrazione della guida'.tr(c)}' : ''}'
               '${_guide ? ', ${'guida PHD2'.tr(c)}' : ''}, ${'poi le pose in Ekos.'.tr(c)}',
           '',
-          '${p.count} × ${_num(p.exposureS)} s${p.filter != null ? ' · ${p.filter}' : ''} · '
-              'gain ${_num(p.gain)} · offset ${_num(p.offset)}'
-              '${p.temperatureC != null ? ' · ${_num(p.temperatureC!)} °C' : ''}',
-          '${'Durata stimata'.tr(c)}: ${fmtDuration(p.estimated)}',
+          for (var i = 0; i < blocks.length; i++)
+            '${blocks.length > 1 ? '${i + 1}) ' : ''}${_blockLine(blocks[i])}',
+          '${'Integrazione'.tr(c)} ${fmtDuration(totalIntegration(blocks))} · '
+              '${'durata stimata'.tr(c)}: ${fmtDuration(est)}',
           if (margin < 0)
             '\n⚠ ${'L\'oggetto scende sotto i 30° circa'.tr(c)} ${fmtDuration(Duration(minutes: -margin))} '
                 '${'prima della fine: le ultime pose saranno basse.'.tr(c)}',
@@ -116,26 +119,16 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
     );
     if (ok != true || !mounted) return;
     Navigator.push(context, MaterialPageRoute(builder: (_) => GuidedRunScreen(
-      obj: o, params: p, startAt: differita ? start : null,
+      obj: o, blocks: blocks, startAt: differita ? start : null,
       doPlateSolve: _solve, doAutofocus: _autofocus, doGuideCalibrate: _guideCal, doGuideStart: _guide,
     )));
   }
 
-  Widget _field(String label, TextEditingController c, {String? suffix, bool decimal = true, bool signed = false}) =>
-      Expanded(child: TextField(
-        controller: c,
-        keyboardType: TextInputType.numberWithOptions(decimal: decimal, signed: signed),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(signed ? r'[-0-9.,]' : r'[0-9.,]'))],
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(labelText: label, suffixText: suffix, isDense: true),
-      ));
-
   @override
   Widget build(BuildContext context) {
     final o = widget.obj, plan = widget.plan;
-    final filtri = <String?>[null, ...plan.filters];
-    if (_p.filter != null && !filtri.contains(_p.filter)) filtri.add(_p.filter);
-    final cur = _read0();
+    final valid = _blocks.every((b) => b.error == null);
+    final est = totalEstimated(_blocks);
     return Scaffold(
       appBar: AppBar(title: Text(o.name)),
       body: AdaptiveListView(kind: ContentKind.form, padding: const EdgeInsets.fromLTRB(14, 12, 14, 80), children: [
@@ -150,45 +143,40 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
             '${'massimo'.tr(context)} ${o.maxAlt.round()}° ${'alle'.tr(context)} ${fmtClock(o.bestTime)} · '
             '${'Luna a'.tr(context)} ${o.moonSep.round()}°',
             style: TextStyle(color: T.muted(context), fontSize: 12)),
+        const SizedBox(height: 10),
+        Center(child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: FovPreview(obj: o, fovArcmin: plan.fovArcmin),
+        )),
         SectionLabel('Parametri di scatto'.tr(context)),
-        if (plan.filters.isNotEmpty)
-          DropdownButtonFormField<String?>(
-            value: _p.filter,
-            decoration: InputDecoration(labelText: 'Filtro'.tr(context), isDense: true),
-            items: [for (final f in filtri)
-              DropdownMenuItem(value: f, child: Text(f ?? 'quello già montato'.tr(context)))],
-            onChanged: (v) => setState(() => _p.filter = v),
+        for (var i = 0; i < _blocks.length; i++)
+          ShotBlockCard(
+            key: ValueKey(_ids[i]),
+            index: i,
+            block: _blocks[i],
+            filters: plan.filters,
+            cooled: plan.cooled,
+            onChanged: () => setState(() {}),
+            onRemove: _blocks.length > 1 ? () => _removeBlock(i) : null,
           ),
-        const SizedBox(height: 10),
-        Row(children: [
-          _field('Posa'.tr(context), _exp, suffix: 's'),
-          const SizedBox(width: 10),
-          _field('N. pose'.tr(context), _count, decimal: false),
-        ]),
-        const SizedBox(height: 10),
-        Row(children: [
-          _field('Gain', _gain),
-          const SizedBox(width: 10),
-          _field('Offset', _offset),
-        ]),
-        const SizedBox(height: 4),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text('Raffredda il sensore'.tr(context)),
-          subtitle: Text(plan.cooled
-              ? 'Parte già durante il puntamento'.tr(context)
-              : 'La camera non sembra raffreddata'.tr(context),
-              style: TextStyle(color: T.muted(context), fontSize: 11)),
-          value: _cool,
-          onChanged: (v) => setState(() => _cool = v),
-        ),
-        if (_cool) Row(children: [_field('Temperatura'.tr(context), _temp, suffix: '°C', signed: true), const Spacer()]),
-        if (cur != null) Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Text('${'Integrazione'.tr(context)} ${fmtDuration(cur.integration)} · '
-              '${'durata stimata'.tr(context)} ${fmtDuration(cur.estimated)} · '
-              '${'fine verso le'.tr(context)} ${fmtClock(_startTime.add(cur.estimated))}',
-              style: TextStyle(fontSize: 12, color: o.marginMinutes(cur, _startTime) < 0 ? T.warn(context) : null)),
+        if (_blocks.length < maxBlocks)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _addBlock,
+              icon: const Icon(Icons.add),
+              label: Text(plan.filters.isNotEmpty
+                  ? 'Aggiungi un blocco (altro filtro)'.tr(context)
+                  : 'Aggiungi un blocco'.tr(context)),
+            ),
+          ),
+        if (valid) Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('${_blocks.length > 1 ? '${_blocks.length} ${'blocchi'.tr(context)} · ' : ''}'
+              '${'Integrazione'.tr(context)} ${fmtDuration(totalIntegration(_blocks))} · '
+              '${'durata stimata'.tr(context)} ${fmtDuration(est)} · '
+              '${'fine verso le'.tr(context)} ${fmtClock(_startTime.add(est))}',
+              style: TextStyle(fontSize: 12, color: o.marginFor(est, _startTime) < 0 ? T.warn(context) : null)),
         ),
         SectionLabel('Partenza'.tr(context)),
         Wrap(spacing: 6, runSpacing: 6, children: [
@@ -239,13 +227,6 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
       n += '\n⚠ ${'A quell\'ora l\'oggetto è già sceso sotto i 30°.'.tr(context)}';
     }
     return n;
-  }
-
-  /// Come _read ma senza avvisi: per il riepilogo che cambia mentre si scrive.
-  ShotParams? _read0() {
-    final e = double.tryParse(_exp.text.replaceAll(',', '.')), n = int.tryParse(_count.text);
-    if (e == null || n == null || e <= 0 || n <= 0) return null;
-    return ShotParams(exposureS: e, count: n);
   }
 
   Widget _toggle(String t, String sub, bool v, void Function(bool) set) => SwitchListTile(

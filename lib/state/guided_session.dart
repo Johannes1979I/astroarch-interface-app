@@ -1,4 +1,4 @@
-// Sessione guidata (v0.14): modelli del piano "stanotte" del bridge
+// Sessione guidata (v0.14, blocchi e anteprima v0.15): modelli del piano "stanotte" del bridge
 // (/api/planner/tonight, bridge >= 0.13) e parametri di scatto scelti
 // dall'utente. Logica pura, senza widget: si testa da sola.
 
@@ -54,6 +54,23 @@ class ShotParams {
   /// Stima realistica della durata: ~8 s di scaricamento/dither a posa.
   Duration get estimated => Duration(seconds: ((exposureS + 8) * count).round());
 
+  /// Copia (per "aggiungi blocco": stessi valori, eventualmente altro filtro).
+  ShotParams copy({String? filter}) => ShotParams(
+        exposureS: exposureS, count: count, filter: filter ?? this.filter,
+        gain: gain, offset: offset, temperatureC: temperatureC);
+
+  /// Messaggio d'errore (da tradurre) se un valore non va bene, altrimenti null.
+  /// I campi non numerici arrivano come NaN (double) o 0 (count).
+  String? get error {
+    if (!(exposureS >= 1 && exposureS <= 1800)) return 'Posa tra 1 e 1800 secondi';
+    if (count < 1 || count > 999) return 'Numero di pose tra 1 e 999';
+    if (!(gain >= 0)) return 'Gain non valido';
+    if (!(offset >= 0)) return 'Offset non valido';
+    final t = temperatureC;
+    if (t != null && !(t >= -40 && t <= 30)) return 'Temperatura tra -40 e 30 °C';
+    return null;
+  }
+
   /// Job nel formato di /api/capture/ekos_run (stesso di CaptureJob.toJson).
   Map<String, dynamic> toJob(String target) => {
         'filter': filter,
@@ -70,6 +87,46 @@ class ShotParams {
         if (temperatureC != null) 'temperatureC': temperatureC,
       };
 }
+
+/// Più blocchi in coda (es. 10 pose L-Pro + 30 L-Ultimate): totali.
+Duration totalIntegration(List<ShotParams> b) =>
+    b.fold(Duration.zero, (t, p) => t + p.integration);
+Duration totalEstimated(List<ShotParams> b) =>
+    b.fold(Duration.zero, (t, p) => t + p.estimated);
+
+/// Primo filtro della ruota non ancora usato dai blocchi (per un blocco nuovo).
+String? nextFilter(List<String> filters, List<ShotParams> blocks) {
+  final usati = blocks.map((b) => b.filter).toSet();
+  for (final f in filters) {
+    if (!usati.contains(f)) return f;
+  }
+  return blocks.isEmpty ? null : blocks.last.filter;
+}
+
+/// Campo dell'anteprima DSS2 in gradi: abbastanza largo da mostrare tutto il
+/// campo del setup e l'oggetto con un po' di cielo intorno.
+/// [fovArcmin] = [larghezza, altezza] del campo; l'immagine è 4:3, quindi
+/// l'altezza del campo deve stare nei 3/4 della larghezza dell'anteprima.
+double previewFovDeg(double sizeArcmin, List<double>? fovArcmin) {
+  final w = (fovArcmin != null && fovArcmin.isNotEmpty) ? fovArcmin[0] : 0.0;
+  final h = (fovArcmin != null && fovArcmin.length > 1) ? fovArcmin[1] : w;
+  final m = [w * 1.35, h * 1.8, sizeArcmin * 1.6, 20.0].reduce((a, b) => a > b ? a : b);
+  return (m / 60.0).clamp(0.1, 30.0);
+}
+
+/// Immagine del cielo DSS2 a colori (CDS hips2fits, CORS aperto), nord in alto.
+Uri dssPreviewUrl(double raDeg, double decDeg, double fovDeg, {int width = 640, int height = 480}) =>
+    Uri.https('alasky.cds.unistra.fr', '/hips-image-services/hips2fits', {
+      'hips': 'CDS/P/DSS2/color',
+      'width': '$width',
+      'height': '$height',
+      'fov': fovDeg.toStringAsFixed(4),
+      'projection': 'TAN',
+      'coordsys': 'icrs',
+      'ra': raDeg.toStringAsFixed(5),
+      'dec': decDeg.toStringAsFixed(5),
+      'format': 'jpg',
+    });
 
 class PlanObject {
   final String id;
@@ -90,6 +147,8 @@ class PlanObject {
   final double? fovFill;
   final double score;
   final bool upNow; // già fotografabile: buio e sopra l'altezza minima
+  final String? constellation; // nome italiano (bridge >= 0.13.2)
+  final String? constellationAbbr;
   final Map<String, dynamic> suggested;
   final List<MapEntry<DateTime, double>> altitudeCurve;
 
@@ -112,6 +171,8 @@ class PlanObject {
     required this.fovFill,
     required this.score,
     required this.upNow,
+    this.constellation,
+    this.constellationAbbr,
     required this.suggested,
     required this.altitudeCurve,
   });
@@ -121,6 +182,7 @@ class PlanObject {
 
   factory PlanObject.fromJson(Map<String, dynamic> j) {
     final size = (j['size_arcmin'] as List?) ?? const [0];
+    final cost = (j['constellation'] as Map?)?.cast<String, dynamic>();
     return PlanObject(
       id: j['id'] as String? ?? '',
       name: j['name'] as String? ?? '',
@@ -140,6 +202,8 @@ class PlanObject {
       fovFill: (j['fov_fill'] as num?)?.toDouble(),
       score: (j['score'] as num?)?.toDouble() ?? 0,
       upNow: j['up_now'] == true,
+      constellation: cost?['name'] as String?,
+      constellationAbbr: cost?['abbr'] as String?,
       suggested: ((j['suggested'] as Map?) ?? const {}).cast<String, dynamic>(),
       altitudeCurve: ((j['altitude_curve'] as List?) ?? const [])
           .map((p) => MapEntry(_t((p as List)[0]), (p[1] as num).toDouble()))
@@ -152,8 +216,9 @@ class PlanObject {
 
   /// Il piano finisce prima che l'oggetto scenda sotto l'altezza minima?
   /// Ritorna i minuti che mancano (negativo = finisce dopo).
-  int marginMinutes(ShotParams p, DateTime start) =>
-      aboveTo.difference(start.add(p.estimated)).inMinutes;
+  int marginMinutes(ShotParams p, DateTime start) => marginFor(p.estimated, start);
+  int marginFor(Duration estimated, DateTime start) =>
+      aboveTo.difference(start.add(estimated)).inMinutes;
 }
 
 /// Quando parte la sessione.

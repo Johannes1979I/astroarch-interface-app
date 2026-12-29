@@ -23,7 +23,7 @@ import '../widgets/responsive.dart';
 /// si ritrova dalla lista degli oggetti ("Sessione in corso").
 class GuidedRunScreen extends StatefulWidget {
   final PlanObject? obj;
-  final ShotParams? params;
+  final List<ShotParams>? blocks;
   final DateTime? startAt;
   final bool doPlateSolve, doAutofocus, doGuideCalibrate, doGuideStart;
   final String? runId;
@@ -32,7 +32,7 @@ class GuidedRunScreen extends StatefulWidget {
   GuidedRunScreen({
     super.key,
     required PlanObject this.obj,
-    required ShotParams this.params,
+    required List<ShotParams> this.blocks,
     this.startAt,
     this.doPlateSolve = true,
     this.doAutofocus = false,
@@ -44,7 +44,7 @@ class GuidedRunScreen extends StatefulWidget {
   /// Riaggancia una sessione già avviata (dopo aver chiuso la pagina).
   const GuidedRunScreen.resume({super.key, required String this.runId, required this.targetName})
       : obj = null,
-        params = null,
+        blocks = null,
         startAt = null,
         doPlateSolve = true,
         doAutofocus = false,
@@ -89,7 +89,8 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
   Map<String, dynamic>? _cap;
   Map<String, dynamic>? _stack;
   Uint8List? _img;
-  int _imgVersion = -1;
+  String _imgKey = ''; // filtro:versione dell'immagine mostrata
+  String? _filtro; // filtro scelto a mano; null = segue la posa in corso
   String? _error;
   bool _starting = false;
   Timer? _timer;
@@ -116,7 +117,7 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
   }
 
   Future<void> _start() async {
-    final api = _api, o = widget.obj!, p = widget.params!;
+    final api = _api, o = widget.obj!, blocks = widget.blocks!;
     if (api == null) return;
     setState(() => _starting = true);
     try {
@@ -125,7 +126,7 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
         raHours: o.raDeg / 15.0,
         decDeg: o.decDeg,
         epoch: 'J2000',
-        jobs: [p.toJob(o.name)],
+        jobs: [for (final b in blocks) b.toJob(o.name)],
         doPlateSolve: widget.doPlateSolve,
         doAutofocus: widget.doAutofocus,
         doGuideCalibrate: widget.doGuideCalibrate,
@@ -172,15 +173,36 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
     if (inPose || _capturing) {
       try {
         _stack = await api.livestackStatus();
-        final cur = (_stack?['current'] as Map?)?.cast<String, dynamic>();
-        final ver = (cur?['version'] as num?)?.toInt() ?? -1;
-        if (cur != null && _ourStack(cur) && ver != _imgVersion) {
-          _img = await api.livestackImage(target: cur['target'] as String?);
-          _imgVersion = ver;
+        final sel = _shown();
+        if (sel != null) {
+          final key = '${sel['filter']}:${sel['version']}';
+          if (key != _imgKey) {
+            _img = await api.livestackImage(target: sel['target'] as String?, filter: sel['filter'] as String?);
+            _imgKey = key;
+          }
         }
       } catch (_) {}
     }
     if (mounted) setState(() {});
+  }
+
+  /// Gli stack di questa sessione, uno per filtro (più recente prima).
+  List<Map<String, dynamic>> get _ourStacks => [
+        for (final m in (_stack?['stacks'] as List? ?? const []))
+          if (_ourStack((m as Map).cast<String, dynamic>())) m.cast<String, dynamic>()
+      ];
+
+  /// Lo stack da mostrare: quello del filtro scelto, altrimenti quello in corso.
+  Map<String, dynamic>? _shown() {
+    final ours = _ourStacks;
+    if (ours.isEmpty) return null;
+    if (_filtro != null) {
+      final f = ours.where((m) => m['filter'] == _filtro);
+      if (f.isNotEmpty) return f.first;
+    }
+    final cur = (_stack?['current'] as Map?)?.cast<String, dynamic>();
+    if (cur != null && _ourStack(cur)) return cur;
+    return ours.first;
   }
 
   /// Lo stack è di questa sessione: stesso oggetto (OBJECT del FITS) oppure
@@ -231,8 +253,8 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
     if (!await _confirm('Azzerare il live stack?'.tr(context),
         'Lo stack riparte dalla prossima posa. Le pose salvate non si toccano.'.tr(context))) return;
     try {
-      await _api!.livestackReset(target: (_stack?['current'] as Map?)?['target'] as String?);
-      setState(() { _img = null; _imgVersion = -1; });
+      await _api!.livestackReset(target: (_shown() ?? const {})['target'] as String? ?? widget.targetName);
+      setState(() { _img = null; _imgKey = ''; });
     } catch (e) {
       if (mounted) showSnack(context, '${'Errore: '.tr(context)}$e', error: true);
     }
@@ -323,8 +345,9 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
   }
 
   Widget _liveStack() {
-    final cur = (_stack?['current'] as Map?)?.cast<String, dynamic>();
-    final mio = cur != null && _ourStack(cur);
+    final cur = _shown();
+    final mio = cur != null;
+    final ours = _ourStacks;
     final frames = mio ? (cur['frames'] as num?)?.toInt() ?? 0 : 0;
     final scartate = mio ? (cur['rejected'] as num?)?.toInt() ?? 0 : 0;
     final integr = mio ? Duration(seconds: ((cur['exposure_s'] as num?) ?? 0).round()) : Duration.zero;
@@ -349,6 +372,18 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
                   ),
                 )),
         ),
+      ),
+      if (ours.length > 1) Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final m in ours)
+            ChipToggle(
+              label: '${(m['filter'] as String?)?.isNotEmpty == true ? m['filter'] : 'senza filtro'.tr(context)}'
+                  ' (${m['frames']})',
+              selected: m['filter'] == cur?['filter'],
+              onTap: () => setState(() { _filtro = m['filter'] as String?; _imgKey = ''; _refresh(); }),
+            ),
+        ]),
       ),
       const SizedBox(height: 6),
       Text(
