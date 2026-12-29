@@ -457,6 +457,8 @@ class ApiClient {
 
   Future<Map<String, dynamic>> observationStatus(String runId) =>
       get('/api/observation/$runId');
+  /// La sessione più recente, da qualunque client (bridge >= 0.14).
+  Future<Map<String, dynamic>> observationLast() => get('/api/observation/last');
   Future<void> observationAbort(String runId) =>
       post('/api/observation/$runId/abort');
 

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../api/api_client.dart';
 import '../i18n/strings.dart';
 import '../state/app_state.dart';
+import '../state/guided_resume.dart';
 import '../state/guided_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
@@ -30,7 +31,7 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
   String? _error;
   bool _loading = false;
   String _cat = 'nebulose';
-  Map<String, dynamic>? _last; // ultima sessione guidata ancora viva nel bridge
+  GuidedResume? _last; // sessione guidata / live stack ancora vivi nel bridge
 
   @override
   void initState() {
@@ -67,20 +68,8 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
   }
 
   Future<void> _checkLast(ApiClient api) async {
-    final last = await GuidedRunScreen.lastRun();
-    Map<String, dynamic>? vivo;
-    if (last?['run_id'] != null) {
-      try {
-        final r = await api.observationStatus(last!['run_id'] as String);
-        final st = r['status'];
-        final created = (r['created_at'] as num?)?.toDouble() ?? 0;
-        final eta = DateTime.now().millisecondsSinceEpoch / 1000 - created;
-        if (st == 'running' || st == 'aborting' || (st == 'done' && eta < 12 * 3600)) {
-          vivo = {...last, 'status': st};
-        }
-      } catch (_) {}
-    }
-    if (mounted) setState(() => _last = vivo);
+    final r = await findGuidedSession(api);
+    if (mounted) setState(() => _last = r);
   }
 
   String _detail(String body) {
@@ -113,15 +102,13 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
               padding: const EdgeInsets.only(bottom: 10),
               child: StatusCard(
                 header: 'Sessione guidata'.tr(context),
-                value: '${_last!['target']}',
-                subtitle: _last!['status'] == 'done'
-                    ? 'Pose avviate: tocca per il live stack'.tr(context)
-                    : 'In corso: tocca per seguirla'.tr(context),
+                value: _last!.target,
+                subtitle: resumeSubtitle(context, _last!),
                 leading: Icons.play_circle_outline,
                 badgeText: 'APRI'.tr(context),
                 badgeColor: T.ok(context),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GuidedRunScreen.resume(
-                    runId: _last!['run_id'] as String, targetName: '${_last!['target']}'))),
+                    runId: _last!.runId, targetName: _last!.target))),
               ),
             ),
           if (p != null) ...[

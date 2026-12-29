@@ -36,6 +36,13 @@ You need **both** to use the system:
 
 ### 🆕 In the latest releases
 
+- **Close and reopen the app: the live stack is still there (v0.15.1, bridge ≥ 0.14.0)** —
+  the Dashboard shows a "Guided session" card whenever the bridge has a
+  session running or a live stack updated in the last 45 minutes, even if it
+  was started from the VR headset or another phone. The bridge now keeps the
+  stacks and the last sessions on disk, so they also survive a bridge or Pi
+  restart (a session cut short by the restart is reported as such, while Ekos
+  keeps capturing and the live stack keeps following it)
 - **Guided session: several blocks and target preview (v0.15.0, bridge ≥ 0.13.2)** —
   queue several exposure blocks (e.g. 10 frames with L-Pro, then 30 with
   L-Ultimate or any other filter on the wheel), each with its own exposure,

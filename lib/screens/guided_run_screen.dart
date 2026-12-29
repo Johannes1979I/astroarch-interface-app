@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api/api_client.dart';
 import '../i18n/strings.dart';
 import '../state/app_state.dart';
+import '../state/guided_resume.dart';
 import '../state/guided_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
@@ -41,8 +42,9 @@ class GuidedRunScreen extends StatefulWidget {
   })  : runId = null,
         targetName = obj.name;
 
-  /// Riaggancia una sessione già avviata (dopo aver chiuso la pagina).
-  const GuidedRunScreen.resume({super.key, required String this.runId, required this.targetName})
+  /// Riaggancia una sessione già avviata (dopo aver chiuso la pagina o l'app).
+  /// [runId] null = il bridge non conosce più la sessione: solo live stack.
+  const GuidedRunScreen.resume({super.key, required this.runId, required this.targetName})
       : obj = null,
         blocks = null,
         startAt = null,
@@ -51,7 +53,7 @@ class GuidedRunScreen extends StatefulWidget {
         doGuideCalibrate = false,
         doGuideStart = true;
 
-  static const prefKey = 'guided_last_run';
+  static const prefKey = kGuidedLastRunPref;
 
   /// L'ultima sessione guidata avviata da questo telefono: {run_id, target}.
   static Future<Map<String, dynamic>?> lastRun() async {
@@ -98,13 +100,14 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
   final double _openedAt = DateTime.now().millisecondsSinceEpoch / 1000;
 
   ApiClient? get _api => context.read<AppState>().api;
+  bool get _resumed => widget.obj == null;
 
   @override
   void initState() {
     super.initState();
     _runId = widget.runId;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (_runId == null) await _start();
+      if (!_resumed) await _start();   // ripresa: mai una sessione nuova
       _refresh();
       _timer = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
     });
@@ -161,16 +164,18 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
       }
     } on ApiException catch (e) {
       if (e.status == 404 && mounted) {
-        _error = 'Il bridge non ricorda più questa sessione (riavviato?).'.tr(context);
+        _error = 'Il bridge non ricorda più questa sessione (riavviato?). Il live stack resta qui sotto.'.tr(context);
         _runId = null;
       }
     } catch (_) {}
     // Avanzamento di Ekos e live stack: solo quando le pose sono partite.
-    final inPose = _status == 'done';
+    final inPose = _status != 'running' && _status != 'aborting';   // pose in Ekos (o solo live stack)
     if (inPose || _tick % 4 == 0) {
       try { _cap = await api.captureEkosStatus(); } catch (_) {}
     }
-    if (inPose || _capturing) {
+    // Il live stack si legge sempre: anche a sessione finita o interrotta
+    // (bridge riavviato) le pose di Ekos possono continuare ad arrivare.
+    {
       try {
         _stack = await api.livestackStatus();
         final sel = _shown();
@@ -270,7 +275,7 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
           StatusCard(header: 'Sessione guidata'.tr(context), value: 'Non avviata'.tr(context),
               subtitle: _error, badgeText: 'ERRORE'.tr(context), badgeColor: T.err(context),
               leading: Icons.error_outline),
-        if (_runId != null) ...[
+        if (_runId != null || _resumed) ...[
           _header(),
           const SizedBox(height: 10),
           _liveStack(),
@@ -299,6 +304,14 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
         colore = T.ok(context);
         break;
       case 'failed':
+        if (_run?['interrupted'] == true && _capturing) {
+          titolo = 'Pose in corso'.tr(context);
+          final n = _cap?['job_image_progress'], tot = _cap?['job_image_count'];
+          if (n != null && tot != null) sotto = '${'Posa'.tr(context)} ${(n as num) + 1} ${'di'.tr(context)} $tot\n';
+          sotto += 'Il bridge si è riavviato: Ekos continua le pose e il live stack le segue.'.tr(context);
+          colore = T.ok(context);
+          break;
+        }
         titolo = 'Sessione fermata'.tr(context);
         sotto = _run?['error'] as String? ?? '';
         colore = T.err(context);
@@ -306,6 +319,10 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
       case 'aborted':
         titolo = 'Sessione annullata'.tr(context);
         colore = T.muted(context);
+        break;
+      case '':
+        titolo = _capturing ? 'Pose in corso'.tr(context) : 'Live stack'.tr(context);
+        colore = _capturing ? T.ok(context) : T.accent(context);
         break;
       default:
         titolo = (_nomiFasi[fase] ?? 'Avvio…').tr(context);
