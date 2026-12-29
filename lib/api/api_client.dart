@@ -446,9 +446,10 @@ class ApiClient {
       get('/api/planner/tonight', {'min_alt': '$minAlt', 'limit': '$limit'},
           const Duration(seconds: 30));
   Future<Map<String, dynamic>> livestackStatus() => get('/api/livestack/status');
-  Future<Uint8List> livestackImage({String? target, int maxDim = 1600}) =>
+  Future<Uint8List> livestackImage({String? target, String? filter, int maxDim = 1600}) =>
       getBytes('/api/livestack/image', {
         if (target != null) 'target': target,
+        if (filter != null) 'filter': filter,
         'max_dim': '$maxDim',
       });
   Future<Map<String, dynamic>> livestackReset({String? target}) =>

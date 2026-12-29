@@ -36,6 +36,13 @@ You need **both** to use the system:
 
 ### 🆕 In the latest releases
 
+- **Guided session: several blocks and target preview (v0.15.0, bridge ≥ 0.13.2)** —
+  queue several exposure blocks (e.g. 10 frames with L-Pro, then 30 with
+  L-Ultimate or any other filter on the wheel), each with its own exposure,
+  frames, gain, offset and temperature, with the total duration; the live
+  stack is kept per filter and you switch between them. Tapping a target in
+  the list shows its constellation and a DSS2 sky image with the real field
+  of your setup drawn on it (north up; camera angle not known)
 - **Guided session, smart-telescope style (v0.14.0, bridge ≥ 0.13.1)** —
   menu → *Sessione guidata*: tonight's best targets by category (galaxies,
   nebulae, planetaries, clusters, SNR) with usable hours, altitude curve,

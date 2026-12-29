@@ -10,6 +10,7 @@ import '../state/guided_session.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/responsive.dart';
+import '../widgets/fov_preview.dart';
 import 'guided_params_screen.dart';
 import 'guided_run_screen.dart';
 
@@ -182,29 +183,38 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
   }
 }
 
-class _ObjectTile extends StatelessWidget {
+/// Un oggetto della lista. Toccandolo si apre: costellazione e foto del
+/// soggetto con il campo reale del setup, poi "Pianifica le pose".
+class _ObjectTile extends StatefulWidget {
   final TonightPlan plan;
   final PlanObject obj;
   const _ObjectTile({required this.plan, required this.obj});
+  @override
+  State<_ObjectTile> createState() => _ObjectTileState();
+}
+
+class _ObjectTileState extends State<_ObjectTile> {
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
-    final o = obj;
+    final o = widget.obj, plan = widget.plan;
     final fill = o.fovFill;
     final dettagli = [
       o.typeLabel,
       if (o.mag != null) 'mag ${o.mag!.toStringAsFixed(1)}',
       if (o.sizeArcmin > 0) '${o.sizeArcmin.toStringAsFixed(o.sizeArcmin < 10 ? 1 : 0)}′',
+      if (o.constellation != null) o.constellation!,
     ].join(' · ');
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.push(context, MaterialPageRoute(
-            builder: (_) => GuidedParamsScreen(plan: plan, obj: o))),
+        onTap: () => setState(() => _open = !_open),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Row(children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(o.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                   maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -232,6 +242,33 @@ class _ObjectTile extends StatelessWidget {
             ])),
             const SizedBox(width: 10),
             SizedBox(width: 92, height: 56, child: AltitudeChart(obj: o, plan: plan, compact: true)),
+          ]),
+          if (_open) ...[
+            const SizedBox(height: 10),
+            if (o.constellation != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(children: [
+                  Icon(Icons.auto_awesome, size: 15, color: T.accent(context)),
+                  const SizedBox(width: 6),
+                  Text('${'Costellazione'.tr(context)}: ', style: TextStyle(color: T.muted(context), fontSize: 13)),
+                  Text(o.constellation!, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  if (o.constellationAbbr != null)
+                    Text(' (${o.constellationAbbr})', style: TextStyle(color: T.muted(context), fontSize: 12)),
+                ]),
+              ),
+            Center(child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: FovPreview(obj: o, fovArcmin: plan.fovArcmin),
+            )),
+            const SizedBox(height: 8),
+            PrimaryButton(
+              label: 'PIANIFICA LE POSE'.tr(context),
+              icon: Icons.tune,
+              onPressed: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => GuidedParamsScreen(plan: plan, obj: o))),
+            ),
+          ],
           ]),
         ),
       ),

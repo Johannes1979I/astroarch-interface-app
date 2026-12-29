@@ -72,4 +72,41 @@ void main() {
     expect(o.marginMinutes(p, DateTime(2026, 12, 29, 19)), lessThan(0));
     expect(o.marginMinutes(ShotParams(exposureS: 180, count: 20), DateTime(2026, 12, 29, 19)), greaterThan(0));
   });
+
+  test('più blocchi: totali, filtro successivo, errori', () {
+    final a = ShotParams(exposureS: 120, count: 10, filter: 'Optolong L-Pro');
+    final b = a.copy(filter: nextFilter(['Optolong L-Pro', 'Optolong L-Ultimate', 'Ha'], [a]));
+    b.count = 30;
+    expect(b.filter, 'Optolong L-Ultimate');
+    expect(b.exposureS, 120);
+    expect(totalIntegration([a, b]), const Duration(minutes: 80));
+    expect(totalEstimated([a, b]), const Duration(seconds: 40 * 128));
+    expect(nextFilter(['L'], [ShotParams(exposureS: 1, count: 1, filter: 'L')]), 'L');
+    expect(a.error, isNull);
+    expect((a.copy()..exposureS = double.nan).error, 'Posa tra 1 e 1800 secondi');
+    expect((a.copy()..count = 0).error, 'Numero di pose tra 1 e 999');
+    expect((a.copy()..temperatureC = -60).error, 'Temperatura tra -40 e 30 °C');
+    final jobs = [for (final p in [a, b]) p.toJob('IC 410')];
+    expect(jobs.map((j) => j['filter']), ['Optolong L-Pro', 'Optolong L-Ultimate']);
+    expect(jobs.map((j) => j['count']), [10, 30]);
+  });
+
+  test('anteprima DSS2: campo che contiene setup e oggetto, costellazione', () {
+    // campo 67'×45': l'altezza (45×1.8 = 81') comanda sulla larghezza (90')
+    expect(previewFovDeg(10, [67, 45]), closeTo(90.45 / 60, 1e-9));
+    expect(previewFovDeg(180, [67, 45]), closeTo(288 / 60, 1e-9)); // M 31 grande
+    expect(previewFovDeg(1, null), closeTo(20 / 60, 1e-9));
+    final u = dssPreviewUrl(83.8187, -5.3897, 1.5);
+    expect(u.host, 'alasky.cds.unistra.fr');
+    expect(u.queryParameters['hips'], 'CDS/P/DSS2/color');
+    expect(u.queryParameters['fov'], '1.5000');
+    expect(u.queryParameters['dec'], '-5.38970');
+    final o = PlanObject.fromJson({
+      'name': 'M 42', 'ra_deg': 83.82, 'dec_deg': -5.39,
+      'constellation': {'abbr': 'Ori', 'name': 'Orione'},
+    });
+    expect(o.constellation, 'Orione');
+    expect(o.constellationAbbr, 'Ori');
+    expect(PlanObject.fromJson({'name': 'X'}).constellation, isNull);
+  });
 }
