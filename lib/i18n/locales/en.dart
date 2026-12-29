@@ -1214,4 +1214,11 @@ const Map<String, String> enStrings = {
   'integrazione': 'integration',
   'Partenza alle': 'Start at',
   'Il bridge parte da solo: puoi chiudere l\'app.': 'The bridge starts on its own: you can close the app.',
+  'In corso: tocca per seguirla': 'In progress: tap to follow it',
+  'Pose avviate: tocca per il live stack': 'Exposures running: tap for the live stack',
+  'Bridge riavviato: tocca per il live stack': 'Bridge restarted: tap for the live stack',
+  'Live stack: tocca per vederlo': 'Live stack: tap to see it',
+  'pose nel live stack': 'frames in the live stack',
+  'Il bridge non ricorda più questa sessione (riavviato?). Il live stack resta qui sotto.': 'The bridge no longer remembers this session (restarted?). The live stack stays below.',
+  'Il bridge si è riavviato: Ekos continua le pose e il live stack le segue.': 'The bridge restarted: Ekos keeps capturing and the live stack follows.',
 };

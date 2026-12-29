@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../app_version.dart';
 import '../i18n/strings.dart';
+import '../state/guided_resume.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
@@ -10,6 +11,7 @@ import '../widgets/ekos_master_toggle.dart';
 import '../widgets/launch_apps_card.dart';
 import '../widgets/responsive.dart';
 import 'connections_screen.dart';
+import 'guided_run_screen.dart';
 import 'live_view_screen.dart';
 import 'shell_screen.dart';
 
@@ -37,6 +39,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // per rietichettare il tile GUIDE della home ed evitare confusione con PHD2.
   String? _guideBackend;
   Map<String, dynamic>? _ekosGuide;
+  // v0.15.1: sessione guidata / live stack in corso sul bridge, anche se
+  // l'app è stata chiusa o la sessione è partita dal visore.
+  GuidedResume? _guided;
 
   @override
   void initState() {
@@ -46,8 +51,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
     _ekosPoll = Timer.periodic(const Duration(seconds: 3), (_) => _refreshEkosCap());
     _refreshEkosCap();
-    _diskPoll = Timer.periodic(const Duration(seconds: 30), (_) => _refreshDisk());
+    _diskPoll = Timer.periodic(const Duration(seconds: 30), (_) {
+      _refreshDisk();
+      _refreshGuided();
+    });
     _refreshDisk();
+    _refreshGuided();
     // v0.2.55: se c'è un frame sul bridge (meta presente) ma non abbiamo
     // ancora il JPEG (es. arrivato mentre eravamo in background / prima
     // dell'apertura), scaricalo via REST per popolare subito il monitor.
@@ -76,6 +85,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
       if (mounted) setState(() { _guideBackend = backend; _ekosGuide = eg; });
     } catch (_) {}
+  }
+
+  Future<void> _refreshGuided() async {
+    final api = context.read<AppState>().api;
+    if (api == null) return;
+    try {
+      final r = await findGuidedSession(api, maxAge: const Duration(hours: 3));
+      if (mounted) setState(() => _guided = r);
+    } catch (_) {}
+  }
+
+  Widget _guidedCard(BuildContext context) {
+    final g = _guided!;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: StatusCard(
+        header: 'Sessione guidata'.tr(context),
+        value: g.target,
+        subtitle: resumeSubtitle(context, g),
+        leading: Icons.auto_awesome_motion,
+        badgeText: 'APRI'.tr(context),
+        badgeColor: g.running || g.status == 'done' ? T.ok(context) : T.accent(context),
+        onTap: () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => GuidedRunScreen.resume(runId: g.runId, targetName: g.target))),
+      ),
+    );
   }
 
   Future<void> _refreshDisk() async {
@@ -185,6 +220,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             // colonna nello stesso ordine di sempre.
             AdaptiveColumns(
               left: [
+            if (_guided != null) _guidedCard(context),
             // v0.2.44: striscia health aggregato del sistema
             _systemHealth(context, state),
             const SizedBox(height: 10),
