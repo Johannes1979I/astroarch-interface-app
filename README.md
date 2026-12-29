@@ -36,6 +36,15 @@ You need **both** to use the system:
 
 ### 🆕 In the latest releases
 
+- **Guided session, smart-telescope style (v0.14.0, bridge ≥ 0.13.1)** —
+  menu → *Sessione guidata*: tonight's best targets by category (galaxies,
+  nebulae, planetaries, clusters, SNR) with usable hours, altitude curve,
+  Moon distance and field fill; suggested filter/exposure/frames/gain/
+  offset/temperature you can change; start now, when the target rises or
+  at a chosen time (the bridge waits, the phone can sleep); then slew,
+  plate-solve centering, optional autofocus and PHD2 calibration, guiding
+  and the Ekos sequence run on their own while the screen shows the phases
+  and the **live stack** of the frames
 - **Launch KStars/Ekos & PHD2 (v0.2.30)** — two buttons on the
   Dashboard that spawn the GUI apps on the RPi's monitor, with live
   "running" indicators (polled every 3 s)
