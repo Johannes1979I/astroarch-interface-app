@@ -424,10 +424,16 @@ class ApiClient {
     bool doGuideCalibrate = false,
     bool doGuideStart = true,
     bool useEkosCapture = true,
+    String? epoch,
+    bool? livestack,
+    DateTime? startAt,
   }) => post('/api/observation/run', {
+    if (startAt != null) 'start_at': startAt.millisecondsSinceEpoch / 1000.0,
     if (targetName != null) 'target_name': targetName,
     if (raHours != null) 'ra_hours': raHours,
     if (decDeg != null) 'dec_deg': decDeg,
+    if (epoch != null) 'epoch': epoch,
+    if (livestack != null) 'livestack': livestack,
     'jobs': jobs,
     'do_plate_solve': doPlateSolve,
     'do_autofocus': doAutofocus,
@@ -435,6 +441,19 @@ class ApiClient {
     'do_guide_start': doGuideStart,
     'use_ekos_capture': useEkosCapture,
   });
+  // Sessione guidata (bridge >= 0.13): oggetti di stanotte e live stack
+  Future<Map<String, dynamic>> plannerTonight({double minAlt = 30, int limit = 15}) =>
+      get('/api/planner/tonight', {'min_alt': '$minAlt', 'limit': '$limit'},
+          const Duration(seconds: 30));
+  Future<Map<String, dynamic>> livestackStatus() => get('/api/livestack/status');
+  Future<Uint8List> livestackImage({String? target, int maxDim = 1600}) =>
+      getBytes('/api/livestack/image', {
+        if (target != null) 'target': target,
+        'max_dim': '$maxDim',
+      });
+  Future<Map<String, dynamic>> livestackReset({String? target}) =>
+      post('/api/livestack/reset', {if (target != null) 'target': target});
+
   Future<Map<String, dynamic>> observationStatus(String runId) =>
       get('/api/observation/$runId');
   Future<void> observationAbort(String runId) =>
