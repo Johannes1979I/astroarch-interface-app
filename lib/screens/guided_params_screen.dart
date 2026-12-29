@@ -28,7 +28,7 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
   late final List<ShotParams> _blocks = [ShotParams.fromSuggested(widget.obj.suggested)];
   late final List<int> _ids = [0]; // chiavi stabili delle schede
   int _nextId = 1;
-  bool _solve = true, _autofocus = false, _guideCal = false, _guide = true;
+  bool _solve = true, _autofocus = false, _guideCal = true, _guide = true;
   late StartMode _mode = widget.obj.upNow ? StartMode.now : StartMode.onRise;
   DateTime? _at;
 
@@ -99,7 +99,7 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
               : '${'Partenza subito.'.tr(c)}\n',
           '${'Puntamento, centratura con plate solving'.tr(c)}'
               '${_autofocus ? ', ${'autofocus'.tr(c)}' : ''}'
-              '${_guideCal ? ', ${'calibrazione della guida'.tr(c)}' : ''}'
+              '${_guide && _guideCal ? ', ${'calibrazione della guida'.tr(c)}' : ''}'
               '${_guide ? ', ${'guida PHD2'.tr(c)}' : ''}, ${'poi le pose in Ekos.'.tr(c)}',
           '',
           for (var i = 0; i < blocks.length; i++)
@@ -120,7 +120,7 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
     if (ok != true || !mounted) return;
     Navigator.push(context, MaterialPageRoute(builder: (_) => GuidedRunScreen(
       obj: o, blocks: blocks, startAt: differita ? start : null,
-      doPlateSolve: _solve, doAutofocus: _autofocus, doGuideCalibrate: _guideCal, doGuideStart: _guide,
+      doPlateSolve: _solve, doAutofocus: _autofocus, doGuideCalibrate: _guide && _guideCal, doGuideStart: _guide,
     )));
   }
 
@@ -205,9 +205,13 @@ class _GuidedParamsScreenState extends State<GuidedParamsScreen> {
         _toggle('Centratura con plate solving'.tr(context), 'Ekos Align: scatta, risolve e ripunta'.tr(context),
             _solve, (v) => _solve = v),
         _toggle('Autofocus'.tr(context), 'Ekos Focus prima delle pose'.tr(context), _autofocus, (v) => _autofocus = v),
-        _toggle('Calibrazione della guida'.tr(context), 'Nuova calibrazione PHD2 (~2 min)'.tr(context),
-            _guideCal, (v) => _guideCal = v),
-        _toggle('Guida PHD2'.tr(context), 'Avvia la guida e aspetta che si stabilizzi'.tr(context), _guide, (v) => _guide = v),
+        _toggle('Guida PHD2'.tr(context),
+            'Tutto automatico: apre PHD2, collega camera e montatura, sceglie la stella, calibra e guida'.tr(context),
+            _guide, (v) => _guide = v),
+        if (_guide)
+          _toggle('Nuova calibrazione'.tr(context),
+              'Circa 4 minuti. Se la spegni usa quella già fatta; se manca la fa comunque'.tr(context),
+              _guideCal, (v) => _guideCal = v),
         const SizedBox(height: 14),
         PrimaryButton(label: 'AVVIA SESSIONE'.tr(context), icon: Icons.play_arrow, onPressed: _start),
       ]),

@@ -243,6 +243,32 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
     }
   }
 
+  /// Toglie la sessione (fallita, annullata o finita) da Dashboard e
+  /// «riprendi». Le pose già salvate e il live stack restano.
+  Future<void> _dismissRun() async {
+    final inEkos = _capturing;
+    final testo = (inEkos ? '${'Ekos continua le pose già caricate: per fermarle usa FERMA LE POSE.'.tr(context)} ' : '') +
+        'La sessione sparisce dalla Dashboard. Le pose salvate e il live stack restano.'.tr(context);
+    if (!await _confirm('Eliminare la sessione?'.tr(context), testo)) return;
+    try {
+      await _api!.observationDismiss(_runId!);
+    } on ApiException catch (e) {
+      // bridge < 0.14.1 (o sessione già dimenticata): basta toglierla dal telefono
+      if (e.status != 404) {
+        if (mounted) showSnack(context, '${'Errore: '.tr(context)}${e.body}', error: true);
+        return;
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, '${'Errore: '.tr(context)}$e', error: true);
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(GuidedRunScreen.prefKey);
+    if (!mounted) return;
+    showSnack(context, 'Sessione eliminata'.tr(context));
+    Navigator.of(context).maybePop();
+  }
+
   Future<void> _stopCapture() async {
     if (!await _confirm('Fermare le pose?'.tr(context),
         'Ekos interrompe la sequenza. Le pose già salvate restano.'.tr(context))) return;
@@ -428,6 +454,11 @@ class _GuidedRunScreenState extends State<GuidedRunScreen> {
               onPressed: _stopCapture),
         if (_img != null)
           GhostButton(label: 'AZZERA STACK'.tr(context), icon: Icons.restart_alt, onPressed: _resetStack),
+        // Fallita, annullata o finita: si toglie (prima restava in Dashboard
+        // senza modo di chiuderla). Anche "aborting" rimasto appeso.
+        if (_runId != null && _run != null && _status != 'running')
+          GhostButton(label: 'ELIMINA SESSIONE'.tr(context), icon: Icons.delete_outline,
+              danger: true, onPressed: _dismissRun),
       ]);
 
   List<Widget> _phases() {

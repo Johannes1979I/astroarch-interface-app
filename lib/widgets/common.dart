@@ -248,13 +248,17 @@ class PrimaryButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: color ?? T.accent(context),
           foregroundColor: Colors.black,
+          // altezza fissa: con il margine verticale del tema il testo
+          // ingrandito veniva tagliato
+          padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 8)],
-            Text(label, style: TextStyle(fontSize: small ? 11.5 : 13, fontWeight: FontWeight.w700, letterSpacing: .4)),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1,
+                style: TextStyle(fontSize: small ? 11.5 : 13, fontWeight: FontWeight.w700, letterSpacing: .4)))),
           ],
         ),
       ),
@@ -277,13 +281,15 @@ class GhostButton extends StatelessWidget {
       height: small ? 38 : 46,
       child: OutlinedButton(
         onPressed: onPressed,
-        style: OutlinedButton.styleFrom(foregroundColor: color),
+        style: OutlinedButton.styleFrom(foregroundColor: color,
+            padding: const EdgeInsets.symmetric(horizontal: 10)),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[Icon(icon, size: 16, color: color), const SizedBox(width: 8)],
-            Text(label, style: TextStyle(fontSize: small ? 11.5 : 13, fontWeight: FontWeight.w500)),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1,
+                style: TextStyle(fontSize: small ? 11.5 : 13, fontWeight: FontWeight.w500)))),
           ],
         ),
       ),

@@ -65,4 +65,13 @@ void main() {
     expect(r.runId, isNull);
     expect(r.target, 'NGC 7000');
   });
+
+  test('sessione eliminata (dismissed): non si ripropone; resta solo il live stack vivo', () {
+    expect(decideResume(run: {'id': 'a', 'status': 'failed', 'dismissed': true, 'target_name': 'NGC 7380',
+        'created_at': now - 600}, stack: null, now: now), isNull);
+    final r = decideResume(run: {'id': 'a', 'status': 'done', 'dismissed': true, 'target_name': 'NGC 7380',
+        'created_at': now - 600}, stack: stack('NGC 7380', now - 60), now: now)!;
+    expect(r.runId, isNull);
+    expect(r.status, 'stack');
+  });
 }

@@ -46,7 +46,7 @@ GuidedResume? decideResume({
 }) {
   final cur = (stack?['current'] as Map?)?.cast<String, dynamic>();
   final stackVivo = cur != null && now - ((cur['last_ts'] as num?)?.toDouble() ?? 0) < 45 * 60;
-  if (run != null) {
+  if (run != null && run['dismissed'] != true) {
     final st = run['status'] as String? ?? '';
     final age = now - ((run['created_at'] as num?)?.toDouble() ?? 0);
     final target = (run['target_name'] as String?) ?? (cur?['target'] as String?) ?? '';
